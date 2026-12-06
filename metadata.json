@@ -1,0 +1,6 @@
+{
+  "name": "FORM Studio BI",
+  "description": "Omnichannel business intelligence dashboard for FORM Studio covering executive KPIs, unit economics, customer RFM segmentation, market basket analysis, and data reconciliation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
