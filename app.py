@@ -1,8 +1,6 @@
 import streamlit as st
 import pandas as pd
 import numpy as np
-import plotly.express as px
-import plotly.graph_objects as go
 import io
 import json
 
@@ -16,7 +14,7 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
-# Custom CSS giao diện hiện đại (Power BI / Tableau Inspired)
+# Custom CSS giao diện hiện đại
 st.markdown("""
 <style>
     .main { background-color: #f8f9fa; }
@@ -58,14 +56,16 @@ def load_synthetic_data():
     categories = ["Điện tử", "Gia dụng", "Phụ kiện"]
     
     data = []
+    prices = [150, 200, 80, 120]
     for date in dates:
         num_sales = np.random.randint(2, 6)
         for _ in range(num_sales):
             region = np.random.choice(regions, p=[0.4, 0.25, 0.35])
-            product = np.random.choice(products)
-            category = np.random.choice(categories)
+            prod_idx = np.random.randint(0, len(products))
+            product = products[prod_idx]
+            category = categories[prod_idx % len(categories)]
             quantity = np.random.randint(1, 15)
-            unit_price = np.random.choice([3-7])
+            unit_price = prices[prod_idx]
             discount = np.random.choice([0.0, 0.05, 0.1, 0.15], p=[0.6, 0.2, 0.1, 0.1])
             revenue = quantity * unit_price * (1 - discount)
             cost = revenue * np.random.uniform(0.55, 0.75)
@@ -106,8 +106,8 @@ st.sidebar.divider()
 st.sidebar.subheader("⚙️ Nguồn Dữ Liệu")
 
 uploaded_file = st.sidebar.file_uploader(
-    "Tải lên tập dữ liệu (CSV, XLSX, JSON)", 
-    type=["csv", "xlsx", "json"]
+    "Tải lên tập dữ liệu (CSV, JSON)", 
+    type=["csv", "json"]
 )
 
 # Nạp dữ liệu chính
@@ -115,8 +115,6 @@ if uploaded_file is not None:
     try:
         if uploaded_file.name.endswith(".csv"):
             df_main = pd.read_csv(uploaded_file)
-        elif uploaded_file.name.endswith(".xlsx"):
-            df_main = pd.read_excel(uploaded_file)
         elif uploaded_file.name.endswith(".json"):
             df_main = pd.read_json(uploaded_file)
         st.sidebar.success(f"Đã nạp file: {uploaded_file.name}")
@@ -175,18 +173,14 @@ if nav_option == "📌 Executive Dashboard":
     with col_chart1:
         st.subheader("📈 Xu Hướng Doanh Thu & Lợi Nhuận")
         if "Ngày" in df_main.columns:
-            df_trend = df_main.groupby("Ngày")[["Doanh thu ($)", "Lợi nhuận ($)"]].sum().reset_index()
-            fig_trend = px.line(df_trend, x="Ngày", y=["Doanh thu ($)", "Lợi nhuận ($)"],
-                                color_discrete_sequence=["#1E88E5", "#2E7D32"])
-            fig_trend.update_layout(hovermode="x unified", legend_title_text="Chỉ số")
-            st.plotly_chart(fig_trend, use_container_width=True)
+            df_trend = df_main.groupby("Ngày")[["Doanh thu ($)", "Lợi nhuận ($)"]].sum()
+            st.line_chart(df_trend)
 
     with col_chart2:
-        st.subheader("📊 Doanh Thu Theo Khu Vực & Danh Mục")
-        if "Khu vực" in df_main.columns and "Danh mục" in df_main.columns:
-            fig_bar = px.bar(df_main, x="Khu vực", y="Doanh thu ($)", color="Danh mục", barmode="group",
-                             color_discrete_sequence=px.colors.qualitative.Set2)
-            st.plotly_chart(fig_bar, use_container_width=True)
+        st.subheader("📊 Doanh Thu Theo Khu Vực")
+        if "Khu vực" in df_main.columns and "Doanh thu ($)" in df_main.columns:
+            df_region = df_main.groupby("Khu vực")["Doanh thu ($)"].sum()
+            st.bar_chart(df_region)
 
 # ==========================================
 # 5. PHÂN HỆ 2: DATA PROCESSING & PROFILING
@@ -200,7 +194,7 @@ elif nav_option == "🧹 Processing & Profiling":
     with tab1:
         st.subheader("Bảng Dữ Liệu Hiện Tại")
         st.dataframe(df_main, use_container_width=True)
-        st.caption(f"Tổng số dòng: **{df_main.shape}** | Tổng số cột: **{df_main.shape[8]}**")
+        st.caption(f"Tổng số dòng: **{df_main.shape[0]}** | Tổng số cột: **{df_main.shape[1]}**")
 
     with tab2:
         st.subheader("Kiểm Tra Lỗi Dữ Liệu Tự Động")
@@ -262,44 +256,27 @@ elif nav_option == "📈 Business Analytics Engine":
         if numeric_cols:
             selected_num = st.selectbox("Chọn chỉ số phân tích:", numeric_cols)
             st.write(df_main[selected_num].describe())
-            fig_hist = px.histogram(df_main, x=selected_num, title=f"Phân Bố Chỉ Số {selected_num}",
-                                   color_discrete_sequence=["#1E88E5"])
-            st.plotly_chart(fig_hist, use_container_width=True)
+            st.bar_chart(df_main[selected_num].value_counts().sort_index())
 
     elif "2. Diagnostic" in level:
-        st.subheader("🔍 Diagnostic Analytics: Tương Quan & Biểu Đồ Pareto")
+        st.subheader("🔍 Diagnostic Analytics: Tương Quan & Biểu Đồ Doanh Thu")
         num_df = df_main.select_dtypes(include=[np.number])
         if not num_df.empty:
-            st.write("##### Ma Trận Tương Quan (Correlation Heatmap)")
-            corr = num_df.corr()
-            fig_corr = px.imshow(corr, text_auto=True, color_continuous_scale="RdBu_r")
-            st.plotly_chart(fig_corr, use_container_width=True)
+            st.write("##### Ma Trận Tương Quan Hệ Số (Correlation Matrix)")
+            st.dataframe(num_df.corr().round(2), use_container_width=True)
 
         if "Sản phẩm" in df_main.columns and "Doanh thu ($)" in df_main.columns:
-            st.write("##### Phân Tích Pareto (Nguyên Tắc 80/20) Theo Sản Phẩm")
-            pareto_df = df_main.groupby("Sản phẩm")["Doanh thu ($)"].sum().sort_values(ascending=False).reset_index()
-            pareto_df["Cumsum"] = pareto_df["Doanh thu ($)"].cumsum()
-            pareto_df["CumPercentage"] = pareto_df["Cumsum"] / pareto_df["Doanh thu ($)"].sum() * 100
-            
-            fig_pareto = go.Figure()
-            fig_pareto.add_trace(go.Bar(x=pareto_df["Sản phẩm"], y=pareto_df["Doanh thu ($)"], name="Doanh Thu"))
-            fig_pareto.add_trace(go.Scatter(x=pareto_df["Sản phẩm"], y=pareto_df["CumPercentage"], name="Tỷ Lệ Tích Lũy (%)", yaxis="y2"))
-            fig_pareto.update_layout(
-                yaxis=dict(title="Doanh Thu ($)"),
-                yaxis2=dict(title="Tỷ Lệ Tích Lũy (%)", overlaying="y", side="right", range=[9])
-            )
-            st.plotly_chart(fig_pareto, use_container_width=True)
+            st.write("##### Cơ Cấu Doanh Thu Theo Sản Phẩm")
+            pareto_df = df_main.groupby("Sản phẩm")["Doanh thu ($)"].sum().sort_values(ascending=False)
+            st.bar_chart(pareto_df)
 
     elif "3. Predictive" in level:
         st.subheader("🔮 Predictive Analytics: Dự Báo Xu Hướng Tương Lai")
         if "Ngày" in df_main.columns and "Doanh thu ($)" in df_main.columns:
             df_daily = df_main.groupby("Ngày")["Doanh thu ($)"].sum().reset_index()
-            df_daily["Moving_Avg_7D"] = df_daily["Doanh thu ($)"].rolling(window=7).mean()
-            
-            fig_pred = px.line(df_daily, x="Ngày", y=["Doanh thu ($)", "Moving_Avg_7D"],
-                               title="Dự Báo Đường Xu Hướng Doanh Thu (Trung Bình Động 7 Ngày)",
-                               labels={"value": "Doanh thu ($)", "variable": "Chỉ số"})
-            st.plotly_chart(fig_pred, use_container_width=True)
+            df_daily["Dự báo Trung Bình Động (7 Ngày)"] = df_daily["Doanh thu ($)"].rolling(window=7).mean()
+            df_daily = df_daily.set_index("Ngày")
+            st.line_chart(df_daily)
 
     elif "4. Prescriptive" in level:
         st.subheader("💡 Prescriptive Analytics: Khung Đề Xuất Giải Pháp Chuẩn")
